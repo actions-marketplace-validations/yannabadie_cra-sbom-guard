@@ -84,7 +84,6 @@ Outputs: `sbom-path`, `report-path`, `components-count`, `kev-count`, `vuln-coun
 ## Companion EU Compliance & Open-Data Tools
 
 - **Web Scanner (Zero Upload, EN/FR):** https://yannabadie.github.io/cra-sbom-guard/
-- **FacturKit 2027 (French Factur-X 1.09.2 / EN 16931 Validator & Comparator):** https://yannabadie.github.io/facturkit-2027/
 - **Factur-X France 2026–2027 Open-Source CLI & Action:** https://github.com/yannabadie/facturx-france-2027
 - **EU/US Official Open-Data MCP Server:** https://github.com/yannabadie/eu-us-opendata-mcp
 

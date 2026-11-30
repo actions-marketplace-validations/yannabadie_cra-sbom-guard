@@ -13,5 +13,3 @@
 
 - [EU AI Act Art. 50, CRA & EAA / RGAA v5 — Practical Compliance Guide (PDF 43 p., 24 EUR)](https://yannabadi.gumroad.com/l/eu-compliance-2026-2027-guide)
 - [EU Digital Compliance Command Center 2026–2027 (Notion System, 29 EUR)](https://yannabadi.gumroad.com/l/eu-compliance-2026-2027-notion-pack)
-- [Pack Complet Conformité UE & France 2026–2027 (Bundle 39 EUR)](https://yannabadi.gumroad.com/l/pack-conformite-ue-france-2026-2027)
-- [FacturKit 2027 (French Factur-X EN 16931 Toolkit)](https://yannabadie.github.io/facturkit-2027/)
