@@ -21,8 +21,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run unit & live integration tests (OSV.dev + CISA KEV)
-        run: node --test tests/scan.test.mjs
+      - name: Run unit, live & E2E integration tests (OSV.dev + CISA KEV + RegTech Pro)
+        run: node --test tests/*.test.mjs
 
       - name: Dogfood CRA-SBOM-Guard Action on this repository
         id: cra

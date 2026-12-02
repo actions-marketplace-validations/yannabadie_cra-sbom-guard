@@ -34,12 +34,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: yannabadie/cra-sbom-guard@v1.0.0
+      - uses: yannabadie/cra-sbom-guard@v1.1.0
         with:
           target: "."
           sbom-output: "sbom.cdx.json"
           report-output: "cra-report.json"
           fail-on-kev: "true"
+          # Optional: unlock SHA-256 certified JSON + SARIF 2.1.0 + printable A4 HTML/PDF + SPDX enrichment
+          # api-key: ${{ secrets.REGTECH_API_KEY }}
+          # sarif-output: "cra-sbom.sarif"
 ```
 
 Every run writes a structured Markdown compliance summary directly to `$GITHUB_STEP_SUMMARY`, exports `sbom.cdx.json` (CycloneDX 1.5) and `cra-report.json`, and exposes Action outputs (`readiness-score`, `kev-count`, `vuln-count`, `components-count`, `cra-art14-alert`).
@@ -76,8 +79,29 @@ Optional flag `--no-fail-on-kev` generates reports without exiting with status `
 | `report-output` | `cra-report.json` | Output path for structured JSON compliance report |
 | `fail-on-kev` | `true` | Exit with code `1` when a CISA KEV finding triggers CRA Art. 14 review |
 | `max-depth` | `4` | Maximum directory depth when discovering manifests |
+| `api-key` | `""` | Optional RegTech API key (`regtech_live_...`) for SHA-256 certified report, SARIF 2.1.0 & live CVE/SPDX enrichment (up to 10 packages/scan) |
+| `sarif-output` | `regtech-audit.sarif` | Output path for generated SARIF 2.1.0 file (certified mode) |
+| `api-endpoint` | Official EU RegTech Worker | Optional override for certification API base URL |
 
-Outputs: `sbom-path`, `report-path`, `components-count`, `kev-count`, `vuln-count`, `readiness-score`, `cra-art14-alert`.
+Outputs: `sbom-path`, `report-path`, `components-count`, `kev-count`, `vuln-count`, `readiness-score`, `cra-art14-alert`, `audit-sha256`, `sarif-path`.
+
+---
+
+## Certified CI Audit Pack — 29 € One-Shot (500 CI Scans)
+
+The local GitHub Action, CLI, and browser scanner remain **100% free and MIT open source (zero dependencies)**.
+
+When you need verifiable EU CRA Art. 14 / ENISA SRP audit evidence for customers, security questionnaires, or market surveillance authorities, add `api-key: ${{ secrets.REGTECH_API_KEY }}`:
+
+- **One-shot pack:** **29 €** for **500 CI/CD scans** usable across all **4 EU RegTech Actions** (`battery-dpp-check`, `accessikit-eaa-rgaa`, `ai-act-art50-guard`, `cra-sbom-guard`), valid **12 months**, **no subscription**.
+- **Included per scan:**
+  - Timestamped **SHA-256 + HMAC-SHA256 signed JSON certificate** (`cra-sbom-guard-certified-audit.json` + `audit-sha256` output)
+  - Native **SARIF 2.1.0** export (`sarif-path` output, ready for `github/codeql-action/upload-sarif`)
+  - Printable **A4 HTML / PDF-ready audit report** (`cra-sbom-guard-certified-audit.html`)
+  - Live CVE/SPDX enrichment via `/v1/oss-cra-security` (OSV.dev + OpenSSF deps.dev SPDX licenses & deprecation status, up to 10 packages/scan)
+  - Official **Stripe B2B invoice** with optional 9-digit **SIREN** & **EU VAT ID** (*TVA non applicable, art. 293 B du CGI*)
+
+**[Get Certified CI API Key (29 € / 500 scans) →](https://eu-public-intelligence-worker.eu-us-opendata-worker.workers.dev/v1/regtech/buy?action=cra-sbom-guard&source=readme)**
 
 ---
 
