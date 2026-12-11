@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * CRA-SBOM-Guard (v1.0.0)
+ * CRA-SBOM-Guard (v1.1.0)
  * Zero-dependency EU Cyber Resilience Act (Regulation (EU) 2024/2847 — Art. 14 active since 2026-09-11)
  * CycloneDX 1.5 SBOM generator + live OSV.dev & CISA KEV scanner.
  *
@@ -11,9 +11,15 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_API_BASE,
+  emitPrAnnotations,
+  renderMonetizationSummaryBlock,
+  requestCertifiedAudit,
+} from "./regtech-pro.mjs";
 
 export const TOOL_NAME = "cra-sbom-guard";
-export const TOOL_VERSION = "1.0.0";
+export const TOOL_VERSION = "1.1.0";
 export const OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch";
 export const OSV_VULN_URL = "https://api.osv.dev/v1/vulns/";
 export const CISA_KEV_URL =
@@ -733,6 +739,12 @@ function parseCliAndActionConfig(argv, env) {
     reportOutput: env["INPUT_REPORT-OUTPUT"] || env.INPUT_REPORT_OUTPUT || "cra-report.json",
     failOnKev: (env["INPUT_FAIL-ON-KEV"] || env.INPUT_FAIL_ON_KEV || "true").toLowerCase() !== "false",
     maxDepth: Number.parseInt(env["INPUT_MAX-DEPTH"] || env.INPUT_MAX_DEPTH || "4", 10) || 4,
+    apiKey: env["INPUT_API-KEY"] || env.INPUT_API_KEY || "",
+    sarifOutput: env["INPUT_SARIF-OUTPUT"] || env.INPUT_SARIF_OUTPUT || "regtech-audit.sarif",
+    apiEndpoint: env["INPUT_API-ENDPOINT"] || env.INPUT_API_ENDPOINT || DEFAULT_API_BASE,
+    cisaKevUrl: env.CRA_CISA_KEV_URL || CISA_KEV_URL,
+    osvBatchUrl: env.CRA_OSV_BATCH_URL || OSV_BATCH_URL,
+    osvVulnUrl: env.CRA_OSV_VULN_URL || OSV_VULN_URL,
     quiet: false,
   };
 
@@ -742,6 +754,9 @@ function parseCliAndActionConfig(argv, env) {
     else if (arg === "--sbom" && argv[i + 1]) cfg.sbomOutput = argv[++i];
     else if (arg === "--report" && argv[i + 1]) cfg.reportOutput = argv[++i];
     else if (arg === "--max-depth" && argv[i + 1]) cfg.maxDepth = Number.parseInt(argv[++i], 10) || 4;
+    else if (arg === "--api-key" && argv[i + 1]) cfg.apiKey = argv[++i];
+    else if (arg === "--sarif" && argv[i + 1]) cfg.sarifOutput = argv[++i];
+    else if (arg === "--api-endpoint" && argv[i + 1]) cfg.apiEndpoint = argv[++i];
     else if (arg === "--fail-on-kev") cfg.failOnKev = true;
     else if (arg === "--no-fail-on-kev") cfg.failOnKev = false;
     else if (arg === "--quiet") cfg.quiet = true;
@@ -749,13 +764,16 @@ function parseCliAndActionConfig(argv, env) {
       console.log(`CRA-SBOM-Guard v${TOOL_VERSION} — EU Cyber Resilience Act Art. 14 SBOM & KEV/OSV Scanner
 
 Usage:
-  node src/scan.mjs [target] [--sbom sbom.cdx.json] [--report cra-report.json] [--no-fail-on-kev]
+  node src/scan.mjs [target] [--sbom sbom.cdx.json] [--report cra-report.json] [--no-fail-on-kev] [--api-key <key>] [--sarif regtech-audit.sarif]
 
 Options:
   --target <path>       Directory or manifest file to scan (default: ".")
   --sbom <file>         CycloneDX 1.5 JSON output path (default: "sbom.cdx.json")
   --report <file>       JSON compliance report path (default: "cra-report.json")
   --max-depth <n>       Directory traversal max depth (default: 4)
+  --api-key <key>       Optional RegTech API key (regtech_live_...) for SHA-256 certified audit & SARIF 2.1.0
+  --sarif <file>        Output path for SARIF 2.1.0 file (default: "regtech-audit.sarif")
+  --api-endpoint <url>  Optional certification API base URL
   --fail-on-kev         Exit 1 if CISA KEV finding triggers CRA Art. 14 24h alert (default)
   --no-fail-on-kev      Always exit 0 after writing reports
 `);
@@ -765,6 +783,26 @@ Options:
     }
   }
   return cfg;
+}
+
+export function extractFindings(report) {
+  const kevFindings = (report.criticalArt14Kev || []).map((f) => ({
+    file: (f.manifests && f.manifests[0]) || "sbom.cdx.json",
+    line: 1,
+    ruleId: (f.kev && f.kev.cveID) || f.osvId || "CRA-ART14-KEV",
+    ref: "EU CRA Art. 14 (24h ENISA SRP / CISA KEV)",
+    severity: "CRITICAL",
+    message: `${f.component}: ${f.summary || f.craAction}`,
+  }));
+  const nonKevFindings = (report.trackedNonKev || []).map((f) => ({
+    file: (f.manifests && f.manifests[0]) || "sbom.cdx.json",
+    line: 1,
+    ruleId: f.osvId || "CRA-OSV",
+    ref: "EU CRA Art. 14 / OSV.dev",
+    severity: f.severity || "HIGH",
+    message: `${f.component}: ${f.summary || "Known OSV vulnerability detected"}`,
+  }));
+  return [...kevFindings, ...nonKevFindings];
 }
 
 /**
@@ -783,12 +821,12 @@ export async function runScan(cfg) {
   const sbom = buildCycloneDxSbom(components, { projectName });
 
   const [kevFeed, alignedVulnIds] = await Promise.all([
-    fetchCisaKev(),
-    queryOsvBatch(components),
+    fetchCisaKev(cfg.cisaKevUrl || CISA_KEV_URL),
+    queryOsvBatch(components, cfg.osvBatchUrl || OSV_BATCH_URL),
   ]);
 
   const allVulnIds = alignedVulnIds.flat();
-  const vulnDetailsMap = await fetchOsvVulnDetails(allVulnIds);
+  const vulnDetailsMap = await fetchOsvVulnDetails(allVulnIds, 8, cfg.osvVulnUrl || OSV_VULN_URL);
   const classification = classifyCraFindings(components, alignedVulnIds, vulnDetailsMap, kevFeed.map);
 
   const sbomPath = path.resolve(cfg.sbomOutput);
@@ -805,7 +843,7 @@ export async function runScan(cfg) {
       maxPenaltyArticle64: "Up to EUR 15,000,000 or 2.5% of total worldwide annual turnover",
     },
     feeds: {
-      osvEndpoint: OSV_BATCH_URL,
+      osvEndpoint: cfg.osvBatchUrl || OSV_BATCH_URL,
       cisaKevCatalogVersion: kevFeed.catalogVersion,
       cisaKevDateReleased: kevFeed.dateReleased,
       cisaKevCount: kevFeed.count,
@@ -834,7 +872,37 @@ export async function runScan(cfg) {
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
 
-  const markdown = renderMarkdownReport(report);
+  const findings = extractFindings(report);
+  const certification = await requestCertifiedAudit({
+    actionSlug: TOOL_NAME,
+    toolVersion: TOOL_VERSION,
+    report,
+    findings,
+    packages: components.slice(0, 25).map((c) => ({
+      ecosystem: c.ecosystem,
+      name: c.name,
+      version: c.version,
+    })),
+    apiKey: cfg.apiKey,
+    apiBase: cfg.apiEndpoint || DEFAULT_API_BASE,
+    sarifOutput: cfg.sarifOutput || "regtech-audit.sarif",
+    outputDir: path.dirname(reportPath),
+    quiet: cfg.quiet,
+  });
+
+  emitPrAnnotations(TOOL_NAME, findings, certification.verified, {
+    apiBase: cfg.apiEndpoint || DEFAULT_API_BASE,
+    quiet: cfg.quiet,
+  });
+
+  const baseMarkdown = renderMarkdownReport(report);
+  const summaryBlock = renderMonetizationSummaryBlock({
+    actionSlug: TOOL_NAME,
+    findings,
+    certificate: certification.verified ? certification.certificate : null,
+    apiBase: cfg.apiEndpoint || DEFAULT_API_BASE,
+  });
+  const markdown = `${baseMarkdown}\n\n${summaryBlock}`;
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + "\n", "utf8");
@@ -848,11 +916,13 @@ export async function runScan(cfg) {
       `vuln-count=${report.summary.totalVulnerabilities}`,
       `readiness-score=${report.summary.readinessScore}`,
       `cra-art14-alert=${report.summary.craArt14Alert}`,
+      `audit-sha256=${certification.auditSha256 || ""}`,
+      `sarif-path=${certification.sarifPath || ""}`,
     ];
     fs.appendFileSync(process.env.GITHUB_OUTPUT, outLines.join("\n") + "\n", "utf8");
   }
 
-  return { report, sbom, markdown };
+  return { report, sbom, markdown, findings, certification };
 }
 
 const isMain =

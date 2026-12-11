@@ -27,6 +27,18 @@ inputs:
     description: "Maximum directory traversal depth when scanning manifests."
     required: false
     default: "4"
+  api-key:
+    description: "Optional RegTech API key (regtech_live_...) for SHA-256 certified audit PDF/JSON/SARIF & live CVE/SPDX enrichment (up to 10 packages)."
+    required: false
+    default: ""
+  sarif-output:
+    description: "Optional output path for SARIF 2.1.0 file (GitHub Code Scanning, generated in certified mode)."
+    required: false
+    default: "regtech-audit.sarif"
+  api-endpoint:
+    description: "Optional certification API base URL (default: official EU RegTech Worker)."
+    required: false
+    default: "https://eu-public-intelligence-worker.eu-us-opendata-worker.workers.dev"
 
 outputs:
   sbom-path:
@@ -43,6 +55,10 @@ outputs:
     description: "Deterministic EU CRA Art. 14 readiness score (0-100)."
   cra-art14-alert:
     description: "Whether an immediate CRA Art. 14 24h early-warning review is required (true/false)."
+  audit-sha256:
+    description: "SHA-256 digest of the timestamped compliance audit certificate (empty in free local mode)."
+  sarif-path:
+    description: "Resolved path to the generated SARIF 2.1.0 file (empty in free local mode)."
 
 runs:
   using: "node20"
